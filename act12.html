@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Simple To-Do List</title>
+
+  <!-- Minimal CSS — structure only -->
+  <style>
+    body{font-family:system-ui,Segoe UI,Roboto,Arial;margin:18px;max-width:700px}
+    h1{margin-bottom:6px}
+    form{display:flex;gap:8px;margin-bottom:12px}
+    input[type="text"]{flex:1;padding:8px;border:1px solid #ccc}
+    button{padding:8px 10px}
+    ul{list-style:none;padding:0}
+    li{border:1px solid #eee;padding:8px;margin-bottom:8px;display:flex;align-items:center;gap:8px}
+    li.completed{opacity:0.7;text-decoration:line-through}
+    .meta{margin-left:auto;font-size:90%;color:#555}
+    .filters{display:flex;gap:8px;margin-bottom:12px}
+  </style>
+</head>
+<body>
+  <h1>To-Do List</h1>
+  <p>Add tasks, mark complete, edit, delete. Data saved locally (demo).</p>
+
+  <form id="task-form" aria-label="Add new task">
+    <input id="task-input" type="text" placeholder="Add new task..." required>
+    <button type="submit">Add</button>
+  </form>
+
+  <div class="filters" role="toolbar" aria-label="Filters">
+    <button data-filter="all">All</button>
+    <button data-filter="active">Active</button>
+    <button data-filter="done">Completed</button>
+    <button id="clear-completed" style="margin-left:auto">Clear Completed</button>
+  </div>
+
+  <ul id="task-list" aria-live="polite"></ul>
+
+  <script>
+    const FORM = document.getElementById('task-form');
+    const INPUT = document.getElementById('task-input');
+    const LIST = document.getElementById('task-list');
+    const FILTERS = document.querySelectorAll('[data-filter]');
+    const CLEAR_DONE = document.getElementById('clear-completed');
+    const STORAGE_KEY = 'simple_todo_v1';
+
+    function load(){ return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }
+    function save(tasks){ localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks)); }
+
+    function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+
+    function render(filter='all'){
+      const tasks = load();
+      LIST.innerHTML = '';
+      tasks.filter(t => filter==='all' || (filter==='active' && !t.done) || (filter==='done' && t.done))
+        .forEach(task => {
+          const li = document.createElement('li');
+          li.dataset.id = task.id;
+          li.className = task.done ? 'completed' : '';
+          li.innerHTML = `
+            <input type="checkbox" class="tick" ${task.done ? 'checked' : ''} aria-label="Mark task done">
+            <span class="title">${escape(task.title)}</span>
+            <div class="meta">${new Date(task.created).toLocaleString()}</div>
+            <button class="edit" title="Edit">Edit</button>
+            <button class="delete" title="Delete">Delete</button>
+          `;
+          LIST.appendChild(li);
+        });
+    }
+
+    // Escape for safe insertion
+    function escape(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+    // Add task
+    FORM.addEventListener('submit', e => {
+      e.preventDefault();
+      const text = INPUT.value.trim();
+      if(!text) return;
+      const tasks = load();
+      tasks.unshift({ id:uid(), title:text, done:false, created:new Date().toISOString() });
+      save(tasks);
+      INPUT.value = '';
+      render(currentFilter);
+    });
+
+    // Delegate clicks on list (toggle, edit, delete)
+    LIST.addEventListener('click', e => {
+      const li = e.target.closest('li');
+      if(!li) return;
+      const id = li.dataset.id;
+      const tasks = load();
+      const idx = tasks.findIndex(t=>t.id===id);
+      if(idx === -1) return;
+
+      if(e.target.classList.contains('tick')){
+        tasks[idx].done = e.target.checked;
+        save(tasks);
+        render(currentFilter);
+        return;
+      }
+
+      if(e.target.classList.contains('delete')){
+        if(confirm('Delete this task?')) {
+          tasks.splice(idx,1);
+          save(tasks);
+          render(currentFilter);
+        }
+        return;
+      }
+
+      if(e.target.classList.contains('edit')){
+        const newTitle = prompt('Edit task', tasks[idx].title);
+        if(newTitle !== null){
+          tasks[idx].title = newTitle.trim() || tasks[idx].title;
+          save(tasks);
+          render(currentFilter);
+        }
+        return;
+      }
+    });
+
+    // Filters
+    let currentFilter = 'all';
+    FILTERS.forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentFilter = btn.dataset.filter;
+        render(currentFilter);
+      });
+    });
+
+    // Clear completed
+    CLEAR_DONE.addEventListener('click', () => {
+      if(!confirm('Clear all completed tasks?')) return;
+      const tasks = load().filter(t => !t.done);
+      save(tasks);
+      render(currentFilter);
+    });
+
+    // Allow double-click to quick edit
+    LIST.addEventListener('dblclick', e => {
+      const span = e.target.closest('li')?.querySelector('.title');
+      if(!span) return;
+      const id = e.target.closest('li').dataset.id;
+      const tasks = load();
+      const t = tasks.find(x=>x.id===id);
+      const edited = prompt('Edit task', t.title);
+      if(edited !== null){ t.title = edited.trim() || t.title; save(tasks); render(currentFilter); }
+    });
+
+    // Initial render
+    render();
+
+    // keyboard: Enter in input adds, Esc clears
+    INPUT.addEventListener('keydown', e => {
+      if(e.key === 'Escape') INPUT.value = '';
+    });
+  </script>
+</body>
+</html>
